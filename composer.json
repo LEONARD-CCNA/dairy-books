@@ -1,0 +1,12 @@
+{
+  "name": "leonard-ccna/dairy-books",
+  "description": "Accounting for a dairy that buys from many farmers in several countries",
+  "type": "project",
+  "license": "MIT",
+  "require": { "php": ">=8.2", "ext-pdo_sqlite": "*" },
+  "require-dev": { "phpunit/phpunit": "^11.5" },
+  "autoload": { "psr-4": { "DairyBooks\\": "src/" } },
+  "autoload-dev": { "psr-4": { "DairyBooks\\Tests\\": "tests/" } },
+  "scripts": { "test": "phpunit", "serve": "php -S localhost:8080 -t public public/index.php" },
+  "config": { "sort-packages": true }
+}

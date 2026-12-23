@@ -1,0 +1,77 @@
+#!/usr/bin/env php
+<?php
+declare(strict_types=1);
+
+use DairyBooks\{Books, Database, Dates, Demo, Money, Problem, Stock};
+
+require __DIR__ . '/../vendor/autoload.php';
+
+$path = getenv('DAIRY_DB') ?: __DIR__ . '/../data/dairy.db';
+$args = array_slice($argv, 2);
+$need = fn (int $n, string $usage) => count($args) >= $n ?: throw new Problem("Usage: bin/dairy $usage");
+
+try {
+    if (!is_dir(dirname($path))) {
+        mkdir(dirname($path), 0700, true);
+    }
+    $books = new Books(new Database($path));
+    switch ($argv[1] ?? '') {
+        case 'demo':
+            if ($books->db->value('SELECT COUNT(*) FROM users')) {
+                throw new Problem('These books already have data in them. Point DAIRY_DB at a new file for the demo.');
+            }
+            Demo::fill($books, $args[0] ?? date('Y-m-d'));
+            echo "Demo books are ready. Sign in as accountant@example.com with " . Demo::PASSWORD . "\n";
+            break;
+        case 'user':
+            $need(3, 'user <name> <email> <admin|manager|accountant|clerk|viewer>   (password is read from the terminal)');
+            fwrite(STDERR, 'Password: ');
+            $books->auth->addUser($args[0], $args[1], trim((string) fgets(STDIN)), $args[2]);
+            echo "Added {$args[1]}.\n";
+            break;
+        case 'token':
+            $need(1, 'token <email>');
+            $id = $books->db->value('SELECT id FROM users WHERE email = ?', [strtolower($args[0])]) ?? throw new Problem('There is no such user.');
+            echo $books->auth->issueToken((int) $id), "\n";
+            break;
+        case 'rate':
+            $need(2, 'rate <currency> <KES per unit> [date]');
+            $books->money->setRate(strtoupper($args[0]), $args[2] ?? date('Y-m-d'), $args[1]);
+            echo "Saved.\n";
+            break;
+        case 'alerts':
+            $rows = $books->stock->alerts($args[0] ?? date('Y-m-d'));
+            foreach ($rows as $r) {
+                $when = $r['days_left'] < 0 ? 'expired ' . -$r['days_left'] . ' days ago' : "expires in {$r['days_left']} days";
+                printf("%-26s %-20s %10s %-8s %s (KES %s)\n", $r['name'], $r['location'], Stock::qty($r['remaining']), $r['unit'], $when, Money::format($r['remaining_cost']));
+            }
+            exit($rows ? 2 : 0); // so a scheduled job can act on it
+        case 'trial-balance':
+            $tb = $books->reports->trialBalance($args[0] ?? date('Y-m-d'));
+            foreach ($tb['rows'] as $r) {
+                printf("%s  %-28s %18s %18s\n", $r['code'], $r['name'], $r['balance'] > 0 ? Money::format($r['balance']) : '', $r['balance'] < 0 ? Money::format(-$r['balance']) : '');
+            }
+            printf("      %-28s %18s %18s\n", 'Total (KES)', Money::format($tb['debits']), Money::format($tb['credits']));
+            break;
+        case 'backup':
+            $need(1, 'backup <file>');
+            if (file_exists($args[0])) {
+                throw new Problem('That file already exists.');
+            }
+            $books->db->run('VACUUM INTO ?', [$args[0]]);
+            echo "Saved to {$args[0]}.\n";
+            break;
+        default:
+            echo "Usage: bin/dairy <command>\n\n",
+                "  demo [date]              fill new books with a made-up month of trading\n",
+                "  user <name> <email> <role>\n",
+                "  token <email>            make an API token\n",
+                "  rate <currency> <KES> [date]\n",
+                "  alerts [date]            stock that is expired or about to be (exit code 2 if any)\n",
+                "  trial-balance [date]\n",
+                "  backup <file>            copy the books while they are in use\n";
+    }
+} catch (Problem $e) {
+    fwrite(STDERR, $e->getMessage() . "\n");
+    exit(1);
+}
