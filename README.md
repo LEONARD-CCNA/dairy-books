@@ -4,8 +4,6 @@ Accounting for a dairy that buys milk from many small farmers in several countri
 
 It grew out of a requirements and design document from a KCA University information systems assignment. The dairy, farmers and figures in the demo are made up.
 
-SCREENSHOT
-
 ## Try it
 
 You need PHP 8.2 or later with SQLite, and [Composer](https://getcomposer.org).
